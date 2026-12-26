@@ -2,7 +2,9 @@
 
 Branchline creates a temporary Kubernetes environment for each GitHub pull request. A reviewer opens one URL, tests the change in a browser and keeps the same link across commits. The controller withdraws the route and deletes the environment when the PR closes or merges.
 
-Run the three local examples with Docker Desktop and PowerShell. The local demo works without a GitHub account, cloud infrastructure or a public endpoint. The connected mode needs a GitHub App, a protected workflow and registry access. See [what was tested](docs/verification.md) before enabling it.
+Run the three local examples with Docker Desktop and PowerShell. They work without a GitHub account or a public endpoint. For a personal public repository, the [local GitHub watcher](docs/github.md#local-github-mode-for-a-public-personal-repository) uses GitHub CLI and GitHub Actions. The shared deployment uses a GitHub App.
+
+**Live test** · [PR #1](https://github.com/Aditya5456/CloudPreview/pull/1) deployed to local Kubernetes. Closing it triggered automatic cleanup. [View the screenshots and before-and-after checks](docs/verification.md#live-github-test).
 
 ![Branchline local dashboard with three running previews](docs/images/dashboard.png)
 
@@ -48,7 +50,7 @@ To remove the samples and their data, run `.\scripts\demo.ps1 -Close`. If you al
 
 ```mermaid
 flowchart LR
-    GH[GitHub PR] -->|App polling| C[Controller]
+    GH[GitHub PR] -->|Watcher polls GitHub| C[Controller]
     C -->|Commit status| GH
     C -->|Approved head| B[Actions build]
     B -->|OCI archives| P[Separate publisher]
