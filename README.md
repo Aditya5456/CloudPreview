@@ -4,7 +4,7 @@ Branchline creates a temporary Kubernetes environment for each GitHub pull reque
 
 Run the three local examples with Docker Desktop and PowerShell. They work without a GitHub account or a public endpoint. For a personal public repository, the [local GitHub watcher](docs/github.md#local-github-mode-for-a-public-personal-repository) uses GitHub CLI and GitHub Actions. The shared deployment uses a GitHub App.
 
-**Live test** · [PR #1](https://github.com/Aditya5456/CloudPreview/pull/1) deployed to local Kubernetes. Closing it triggered automatic cleanup. [View the screenshots and before-and-after checks](docs/verification.md#live-github-test).
+**Live test** · [PR #2](https://github.com/Aditya5456/CloudPreview/pull/2) received an automatic public preview link. A GitHub-hosted runner verified the exact commit over HTTPS and confirmed the app was unreachable after the PR closed. [View screenshots and both remote checks](docs/verification.md#public-preview-test).
 
 ![Branchline local dashboard with three running previews](docs/images/dashboard.png)
 
@@ -79,6 +79,24 @@ For a public personal repository, follow [local GitHub setup](docs/github.md#loc
 ```
 
 Open a same-repository PR from a trusted branch. After GitHub Actions publishes the images, check the preview on the local dashboard. Close the PR without merging and keep the watcher running until the environment disappears.
+
+### Give reviewers a public HTTPS link
+
+To let other people test the PR without installing the project, start one watcher with Cloudflare enabled. Stop any previous watcher for the same repository first.
+
+```powershell
+.\scripts\watch-github.ps1 -Repo Aditya5456/CloudPreview -Interval 20 -Cloudflare
+```
+
+The first run downloads a checksum-verified Windows build of `cloudflared` into `.tools`. The watcher verifies that the temporary HTTPS URL serves the exact PR commit, then posts **Open preview** in one GitHub comment. Close or merge the PR to shut down the tunnel and remove the environment. The watcher edits the same comment to show that the link expired.
+
+Anyone with the URL can use this sample app. Keep the host, Docker and the watcher running. Only trusted PRs using public access and fresh data qualify. The dashboard stays local. See [sharing and troubleshooting](docs/access.md#automatic-github-preview-links) and the [independent remote check](docs/github.md#check-a-public-link-from-a-github-hosted-runner).
+
+To stop that watcher from another PowerShell window, run the following command. Let the watcher process closed PRs first so it can remove their environments.
+
+```powershell
+.\scripts\watch-github.ps1 -Repo Aditya5456/CloudPreview -Stop
+```
 
 ## Use your own project
 

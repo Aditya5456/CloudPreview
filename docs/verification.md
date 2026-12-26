@@ -1,6 +1,31 @@
 # Implementation roadmap and verification record
 
-The same controller handles GitHub pull requests and local replays. PR #1 below used a real GitHub branch. The three local demos (#42, #43 and #44) use synthetic revisions.
+The same controller handles GitHub pull requests and local replays. PRs #1 and #2 used real GitHub branches. The three local demos (#42, #43 and #44) use synthetic revisions.
+
+## Public preview test
+
+On 26 December 2026, [PR #2](https://github.com/Aditya5456/CloudPreview/pull/2) changed the sample board heading and a task in [commit c87a1df4](https://github.com/Aditya5456/CloudPreview/commit/c87a1df421b49d085b31c232c12c32d00865f75f). The [PR checks](https://github.com/Aditya5456/CloudPreview/actions/runs/51923340026) and [image build and publication](https://github.com/Aditya5456/CloudPreview/actions/runs/51923367612) passed.
+
+| GitHub time (UTC) | Event |
+| --- | --- |
+| 08:42:26 | Opened the same-repository PR. |
+| 08:46:49 | The watcher reported the correct commit running on local Kubernetes and began the public check. |
+| 08:47:17 | The watcher posted **Open preview** and set the status link, 4 minutes 51 seconds after opening. |
+| 08:48:26 | Closed the PR without merging. |
+| 08:49:28 | The watcher reported **Preview removed**, 62 seconds after closure. |
+| 08:49:29 | It edited the [same comment](https://github.com/Aditya5456/CloudPreview/pull/2#issuecomment-8088994119) to remove the link. |
+
+[Ready comment](images/cloudflare-comment.png) · [Public board](images/cloudflare-board.png) · [Expired comment](images/cloudflare-closed.png)
+
+| Check | Result |
+| --- | --- |
+| [Remote check while open](https://github.com/Aditya5456/CloudPreview/actions/runs/51923871306) | A GitHub-hosted Ubuntu runner found one owner comment, matched its URL to the commit status and received HTTP 200 with the full PR SHA through Cloudflare. |
+| Signed-out browser | Clicking **Open preview** on GitHub displayed the new heading and sample task. The worker reported two of eight tasks complete. |
+| Isolation | A task created over HTTPS appeared only in the PR database. The dashboard endpoint returned 404 through the tunnel. An unrelated browser origin received 403 on a write request. |
+| [Remote check after closure](https://github.com/Aditya5456/CloudPreview/actions/runs/51924105940) | The same URL returned HTTP 530 without a preview commit header. The browser showed Cloudflare error 1033. The local URL returned 404. |
+| Automatic cleanup | The tunnel process, namespace, original persistent volume, route record, build record, three local image references and two temporary Actions artifacts were gone. The three unrelated demos still returned HTTP 200. |
+
+The two remote checks were launched separately to verify the automated watcher from outside the cluster. GitHub reported zero billable runner time for the implementation, PR, image and remote checks. This used a free Quick Tunnel, standard runners in a public repository and the existing local cluster. Published registry versions have [separate retention](github.md#what-a-push-does). The hosted checks verified closure without merging. A real merge and an external fork were outside this test.
 
 ## Live GitHub test
 
@@ -37,7 +62,7 @@ The PR checks and build used standard Ubuntu runners. GitHub's timing API report
 | 3. GitHub and registry | Outbound GitHub CLI or App watcher, protected dispatch, separate build and publisher, digest receipt and commit status | Simulated open, synchronize, duplicate, close, reopen, merge, stale build and API outage. Actionlint passed both workflows. Bash scripts passed syntax checks and embedded Python compiled. PR #1 verified the CLI watcher, real publication and automatic close cleanup. |
 | 4. Applications | Hello, Boardwalk with PostgreSQL, and separate web, API, worker, PostgreSQL and Redis | All three served HTTP 200. A task added in #42 stayed absent from #43. The worker reported two of eight complete after the temporary task was added. |
 | 5. Updates and data | Two update strategies, three data policies, revision-specific migration and copy jobs | Six live combinations passed. Both migration failure paths passed. A separate process resumed after a simulated crash following a real copy. |
-| 6. Access and sharing | Host checks, OAuth, passwords, expiring invitations, single-preview relay | Offline gateway tests covered allowed and denied users, wrong passwords, throttling, rotation, revoked access, expired invitations and a changed owner. Browser tested public mode. No live OAuth or public tunnel. |
+| 6. Access and sharing | Host checks, OAuth, passwords, expiring invitations, single-preview relay | Offline gateway tests covered allowed and denied users, wrong passwords, throttling, rotation, revoked access, expired invitations and a changed owner. PR #2 verified browser access and tunnel shutdown. Live OAuth remains untested. |
 | 7. External isolation and limits | Runtime and cluster gates, RBAC, admission, budgets and queue | Simulated target checks passed. On k3d the restricted controller created and removed an owned preview. Admission denied an unrelated namespace. RBAC denied unrelated Secrets. The queue promoted the newest commit after restart. |
 | 8. Cleanup and release | Route revocation, owner and UID checks, PV verification, retry, recovery and cloud overlays | Real transient test namespaces and claims disappeared. All overlays rendered and passed server-side dry runs on k3d. Cloud execution remains unverified. |
 
@@ -47,7 +72,7 @@ Windows PowerShell, Python 3.12, Docker Desktop Linux engine, k3d v5.9.0, Kubern
 
 | Check | Observed |
 | --- | --- |
-| Offline suite | 21 passed |
+| Offline suite | 27 passed, including tunnel, comment and watcher shutdown tests |
 | Live lifecycle, queue, scoped RBAC and six-way rollout suite | 4 passed in 482.11 seconds |
 | Separate restart after a completed copy and before migration | 1 passed in 120.29 seconds |
 | Formatting, lint, dependency consistency and package build | Passed. The wheel includes `preview/static/index.html`. |
@@ -90,4 +115,4 @@ kubectl delete -f deploy/cloud/permissions.yaml
 kubectl delete -f deploy/cloud/admission.yaml
 ```
 
-The [extended GitHub acceptance test](github.md#connected-acceptance-test) covers additional cases. The live PR used the local GitHub CLI watcher and closed without a merge. It did not exercise a GitHub App installation, a merge, concurrent pushes, external forks, registry version deletion, OAuth, a public tunnel or a cloud cluster.
+The [extended GitHub acceptance test](github.md#connected-acceptance-test) covers additional cases. Both live PRs used the local GitHub CLI watcher and closed without a merge. They did not exercise a GitHub App installation, a merge, concurrent pushes, external forks, registry version deletion, OAuth or a cloud cluster.

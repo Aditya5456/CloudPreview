@@ -47,6 +47,7 @@ def main():
         action="store_true",
         help="Share eligible local GitHub previews through temporary public HTTPS links",
     )
+    a.add_argument("--stop-file", help="Stop after reconciliation when the launcher signals shutdown")
     a = actions.add_parser("validate")
     a.add_argument("--file", default="preview.yaml")
     args = parser.parse_args()
@@ -69,7 +70,16 @@ def main():
     if args.cmd == "watch":
         from .watcher import watch
 
-        watch(c, args.repo, args.interval, args.once, args.local_github, args.app_file, args.cloudflare)
+        watch(
+            c,
+            args.repo,
+            args.interval,
+            args.once,
+            args.local_github,
+            args.app_file,
+            args.cloudflare,
+            args.stop_file,
+        )
     if args.cmd == "open":
         spec = load(args.file)
         images = {r: "preview/" + spec.name + ":dev" for r in spec.services}

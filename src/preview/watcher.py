@@ -307,7 +307,14 @@ class Watcher:
 
 
 def watch(
-    controller, repo, interval, once=False, local_github=False, app_file="preview.yaml", cloudflare=False
+    controller,
+    repo,
+    interval,
+    once=False,
+    local_github=False,
+    app_file="preview.yaml",
+    cloudflare=False,
+    stop_file=None,
 ):
     if cloudflare:
         if not local_github or once:
@@ -333,7 +340,10 @@ def watch(
                     raise
             if once:
                 return
-            time.sleep(max(20, interval))
+            for _ in range(max(20, interval)):
+                if stop_file and os.path.isfile(stop_file):
+                    return
+                time.sleep(1)
     finally:
         if sharing:
             keys = list(sharing.tunnels)

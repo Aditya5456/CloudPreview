@@ -148,3 +148,24 @@ def test_watcher_updates_existing_comment_and_withdraws_on_close():
     links.stop.assert_any_call(KEY)
     c.remove.assert_called_once_with(7, 11)
     gh.discard.assert_called_once_with(b)
+
+
+def test_launcher_stop_closes_tunnels_before_withdrawing_comment(monkeypatch, tmp_path):
+    from preview import watcher
+
+    signal = tmp_path / "test.stop"
+    gh = Mock()
+    controller = Mock()
+    sharing = Mock(tunnels={KEY: object()})
+    current = Mock()
+    current.read.return_value = {"pr": 11, "shared": True}
+    current.tick.side_effect = signal.touch
+    monkeypatch.setattr(watcher, "LocalGitHub", Mock(return_value=gh))
+    monkeypatch.setattr(watcher, "Watcher", Mock(return_value=current))
+    monkeypatch.setattr(watcher, "PublicPreviews", Mock(return_value=sharing))
+    monkeypatch.setattr(watcher, "executable", Mock())
+    watch(controller, "org/repo", 20, local_github=True, cloudflare=True, stop_file=signal)
+    current.tick.assert_called_once()
+    sharing.close.assert_called_once()
+    current.withdraw.assert_called_once_with(KEY, current.read.return_value, "Watcher stopped")
+    current.status.assert_called_once()

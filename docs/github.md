@@ -12,9 +12,21 @@ Use the existing single-node k3d setup and a signed-in GitHub CLI account that o
 
 Keep the foreground watcher running while opening, updating and closing PRs. It reads the sample's public-on-loopback descriptor from the default branch. Set `-AppFile preview.yaml` for the default collaborator-protected contract after configuring OAuth. The local policy supports the three synthetic previews and one connected full-stack test. It disables outside PRs and application secrets. The CLI credential remains in the trusted controller process.
 
-The watcher checks that the repository is public and owned by the signed-in account before dispatch. The two jobs use standard Ubuntu runners. The publisher preserves OCI digests in GHCR and reads each manifest back. The local watcher verifies the GitHub archive checksum and matches its manifest against the published digest before importing it into k3d. Closing the PR withdraws the route, removes the namespace, checks storage reclamation and retires the temporary Actions artifacts and imported image references. GHCR versions have separate retention as described below. The preview URL works on the cluster host. No public tunnel is created.
+The watcher checks that the repository is public and owned by the signed-in account before dispatch. The two jobs use standard Ubuntu runners. The publisher preserves OCI digests in GHCR and reads each manifest back. The local watcher verifies the GitHub archive checksum and matches its manifest against the published digest before importing it into k3d. Closing the PR withdraws the route, removes the namespace, checks storage reclamation and retires the temporary Actions artifacts and imported image references. GHCR versions have separate retention as described below. By default the URL works on the cluster host. To share a demo with reviewers, use the [optional Cloudflare mode](access.md#automatic-github-preview-links).
 
 See GitHub's [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and [Container registry billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages) before enabling connected builds. Use this mode only while these resources are free.
+
+## Check a public link from a GitHub-hosted runner
+
+The optional [Verify public preview](../.github/workflows/verify-public-preview.yml) workflow takes a PR number and a phase. Run it on `main` as the owner registered in `PREVIEW_BOT_ID`. Choose **open** after the owner comment shows **Open preview**. Choose **closed** after the same comment shows **Preview removed**. Substitute your own PR number.
+
+```powershell
+gh workflow run verify-public-preview.yml --ref main -f number=2 -f phase=open
+# After closing the PR and waiting for automatic cleanup
+gh workflow run verify-public-preview.yml --ref main -f number=2 -f phase=closed
+```
+
+The hosted check reads the owner's marked comment and the matching commit status. It contacts only the HTTPS Quick Tunnel hostname from the status, without cookies, redirects, repository checkout or GitHub credentials. It verifies the Cloudflare response and full commit header while open. After closure, it checks the old hostname no longer serves the app. It can only test the current head of the PR.
 
 ## Establish trust
 

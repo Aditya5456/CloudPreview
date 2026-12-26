@@ -30,7 +30,26 @@ Register a GitHub OAuth app with the callback `https://auth.preview.example.org/
 
 An example invitation record with an intentionally expired timestamp is `{"preview-r1-pr47":{"12345678":1700000000}}`. Replace both the ID and timestamp before use. To revoke an invitation, remove the ID and roll the gateway. A forwarded link alone cannot authenticate another account. Closing the preview removes the route. Reopening generates a new owner key, invalidating old sessions. Cloud cookies use Secure, HttpOnly, SameSite=Lax and host-only scope. Local HTTP cookies work only in the development configuration.
 
-### Optional Cloudflare Quick Tunnel
+## Automatic GitHub preview links
+
+[Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) provide a [free temporary URL](https://developers.cloudflare.com/workers/wrangler/commands/tunnel/) without a Cloudflare account, a purchased domain or a named tunnel. Use this mode for testing. Anyone who reads the public comment can use the demo, including its write operations. Keep private data out of the sample.
+
+After [local GitHub setup](github.md#local-github-mode-for-a-public-personal-repository), run one foreground watcher per repository on the Windows host.
+
+```powershell
+.\scripts\watch-github.ps1 -Repo owner/repository -Interval 20 -Cloudflare
+```
+
+* The script verifies a pinned `cloudflared` release in the ignored `.tools` directory. It leaves the machine's global tools and Cloudflare account settings alone. A conflicting `.cloudflared/config.yml` or `config.yaml` prevents Quick Tunnel startup.
+* Only eligible same-repository PRs that use `access: public` and `data: fresh` can start automatic sharing. The watcher reads the descriptor from the default branch. Its local policy disables external PRs and app secrets.
+* Each tunnel points to a dedicated loopback relay. A request must match the assigned hostname. The relay forces the matching local preview upstream and blocks dashboard and platform routes. It checks ownership and eligibility on every request.
+* The watcher waits for HTTPS to return HTTP 200 and the full serving commit in `X-Preview-Commit`. It posts a link as the signed-in owner, updates the `preview/environment` status, and edits its own marked comment if the link changes. A failed probe leaves the public status pending and triggers retries. No paid fallback runs.
+* On a confirmed close or merge the watcher stops the tunnel before removing the namespace and updates the existing comment. The old URL may display a Cloudflare error or stop resolving. The PR's edit history may retain the expired hostname.
+* Keep Docker, the watcher and the host running. A normal Ctrl+C stops the tunnels. Restarting can assign different hostnames. If the host goes offline, restart the watcher to reconcile outstanding PRs. The watcher does not install a startup service.
+
+Use `.\scripts\watch-github.ps1 -Repo owner/repository -Stop` in another PowerShell window to request shutdown after the current pass. This closes public tunnels and leaves Kubernetes previews on the local host. Keep the watcher running through PR closure for automatic cleanup. A per-repository file lock prevents duplicate script watchers. To keep previews local, stop the sharing watcher and restart it without `-Cloudflare`. If a URL stays pending, check the watcher output, outbound connectivity, local dashboard and the app's root path. The independent [remote check](github.md#check-a-public-link-from-a-github-hosted-runner) tests both phases from outside this computer.
+
+### Manual Cloudflare Quick Tunnel
 
 The dashboard and stable local URLs work without a tunnel. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) are intended for temporary testing. Check current free availability before use. If usage would require payment, leave the preview local. No named tunnel, domain purchase or paid fallback is configured.
 
