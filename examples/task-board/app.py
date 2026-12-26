@@ -30,7 +30,7 @@ seed = [
     ("Test the mobile layout", "Design", 1),
     ("Connect the activity feed", "Feature", 1),
     ("Audit contrast in dark mode", "Design", 2),
-    ("Set up preview links", "Platform", 2),
+    ("Test the public preview link", "Platform", 2),
 ]
 
 
