@@ -2,6 +2,20 @@
 
 Local replay is independent of GitHub. For a connected installation, use a test repository, approved runner usage and a protected default branch. Review GitHub Actions minutes, storage and package allowances before enabling the watcher. No credentials are included.
 
+## Local GitHub mode for a public personal repository
+
+Use the existing single-node k3d setup and a signed-in GitHub CLI account that owns the public repository. In the repository Actions variables, set `PREVIEW_BOT_ID` to your numeric GitHub user ID (`gh api user --jq .id`) for this mode. The workflow trusts this dispatch identity. Change it to the GitHub App bot ID before switching to an App installation.
+
+```powershell
+.\scripts\watch-github.ps1 -Repo owner/repository -Interval 30
+```
+
+Keep the foreground watcher running while opening, updating and closing PRs. It reads the sample's public-on-loopback descriptor from the default branch. Set `-AppFile preview.yaml` for the default collaborator-protected contract after configuring OAuth. The local policy supports the three synthetic previews and one connected full-stack test. It disables outside PRs and application secrets. The CLI credential remains in the trusted controller process.
+
+The watcher checks that the repository is public and owned by the signed-in account before dispatch. The two jobs use standard Ubuntu runners. The publisher preserves OCI digests in GHCR and reads each manifest back. The local watcher verifies the GitHub archive checksum and matches its manifest against the published digest before importing it into k3d. Closing the PR withdraws the route, removes the namespace, checks storage reclamation and retires the temporary Actions artifacts and imported image references. GHCR versions have separate retention as described below. The preview URL works on the cluster host. No public tunnel is created.
+
+See GitHub's [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and [Container registry billing](https://docs.github.com/en/billing/concepts/product-billing/github-packages) before enabling connected builds. Use this mode only while these resources are free.
+
 ## Establish trust
 
 1. Copy [preview-build.yml](../.github/workflows/preview-build.yml) and a reviewed [preview.yaml](../preview.yaml) to the target repository's default branch. The sample expects `examples/task-board` in the PR tree. Protect the workflow, policy and deployment files with required review. Restrict who can push workflow changes and dispatch jobs. Keep untrusted code off persistent self-hosted runners.

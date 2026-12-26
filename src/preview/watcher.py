@@ -10,6 +10,7 @@ import httpx
 from .github import WORKFLOW, GitHub, authorize
 from .kube import SYSTEM, resource
 from .lifecycle import identity
+from .local_github import LocalGitHub
 from .lock import schedule
 from .retention import cleanup, retired
 from .settings import App, admission, demand
@@ -71,10 +72,14 @@ class Watcher:
         url = os.getenv("PREVIEW_ORIGIN", "").format(key=key)
         if active and url.startswith("https://"):
             payload["target_url"] = url
+        elif isinstance(self.gh, LocalGitHub) and state == "success" and active:
+            payload["description"] = (text + f" · http://{key}.localhost:8080/")[:140]
+            payload["target_url"] = f"https://github.com/{self.repo}/actions/runs/{b['run']}"
         if b.get("reported") != payload:
             self.gh.request("/statuses/" + b["sha"], "POST", json=payload)
             b["reported"] = payload
             self.save(key, b)
+            print(f"{self.repo} {key} {payload['description']}", flush=True)
 
     def cancel(self, b):
         if b.get("run") and not b.get("done"):
@@ -111,7 +116,9 @@ class Watcher:
                 self.c.remove(self.repo_id, number)
             if b:
                 self.cancel(b)
-                self.status(key, b, "error", "Preview removed")
+                if isinstance(self.gh, LocalGitHub):
+                    self.gh.discard(b)
+                self.status(key, b, "success", "Preview removed")
                 cleanup(self.gh, retired(b), [])
                 meta = self.k.get("configmaps", SYSTEM, "build-" + key)["metadata"]
                 self.k.delete("configmaps", SYSTEM, "build-" + key, meta["uid"])
@@ -134,6 +141,8 @@ class Watcher:
         if b.get("sha") != sha or b.get("approver") != approver or b.get("external") != external:
             self.cancel(b)
             b = {
+                "imported": b.get("imported", []),
+                "artifacts": b.get("artifacts", []),
                 "retired": retired(b),
                 "sha": sha,
                 "external": external,
@@ -187,6 +196,8 @@ class Watcher:
                 self.save(key, b)
                 return self.status(key, b, "failure", b["failed"])
             b["images"] = self.gh.receipt(b["run"], sha, app)
+            if isinstance(self.gh, LocalGitHub):
+                self.gh.install(b)
             self.save(key, b)
 
         def confirm():
@@ -239,8 +250,13 @@ class Watcher:
                 log.warning("PR %d will be reconciled again (%s)", n, type(exc).__name__)
 
 
-def watch(controller, repo, interval, once=False):
-    gh = GitHub(repo)
+def watch(controller, repo, interval, once=False, local_github=False, app_file="preview.yaml"):
+    if local_github:
+        gh = LocalGitHub(repo, controller, app_file)
+    elif app_file != "preview.yaml":
+        raise ValueError("Alternative contracts require --local-github")
+    else:
+        gh = GitHub(repo)
     watcher = None
     while True:
         try:

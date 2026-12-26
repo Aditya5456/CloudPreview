@@ -32,6 +32,16 @@ def main():
     a.add_argument("--repo", required=True)
     a.add_argument("--interval", default=60, type=int)
     a.add_argument("--once", action="store_true")
+    a.add_argument(
+        "--local-github",
+        action="store_true",
+        help="Use GitHub CLI and verified OCI archives on the local k3d cluster",
+    )
+    a.add_argument(
+        "--app-file",
+        default="preview.yaml",
+        help="Trusted contract on the default branch in local GitHub mode",
+    )
     a = actions.add_parser("validate")
     a.add_argument("--file", default="preview.yaml")
     args = parser.parse_args()
@@ -54,7 +64,7 @@ def main():
     if args.cmd == "watch":
         from .watcher import watch
 
-        watch(c, args.repo, args.interval, args.once)
+        watch(c, args.repo, args.interval, args.once, args.local_github, args.app_file)
     if args.cmd == "open":
         spec = load(args.file)
         images = {r: "preview/" + spec.name + ":dev" for r in spec.services}

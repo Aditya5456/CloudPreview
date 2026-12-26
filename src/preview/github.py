@@ -30,24 +30,27 @@ class GitHub:
         )
         self.refresh = 0
 
+    def authenticate(self):
+        now = int(time.time())
+        key = Path(os.environ["PREVIEW_APP_KEY_FILE"]).read_bytes()
+        signed = jwt.encode(
+            {"iat": now - 30, "exp": now + 480, "iss": os.environ["PREVIEW_APP_ID"]},
+            key,
+            algorithm="RS256",
+        )
+        install = int(os.environ["PREVIEW_INSTALLATION_ID"])
+        r = self.client.post(
+            f"/app/installations/{install}/access_tokens",
+            headers={"Authorization": "Bearer " + signed},
+            json={"repositories": [self.repo.split("/")[1]]},
+        )
+        r.raise_for_status()
+        self.token = r.json()["token"]
+        self.refresh = now + 3000
+
     def request(self, path, method="GET", **kwargs):
         if time.time() >= self.refresh:
-            now = int(time.time())
-            key = Path(os.environ["PREVIEW_APP_KEY_FILE"]).read_bytes()
-            signed = jwt.encode(
-                {"iat": now - 30, "exp": now + 480, "iss": os.environ["PREVIEW_APP_ID"]},
-                key,
-                algorithm="RS256",
-            )
-            install = int(os.environ["PREVIEW_INSTALLATION_ID"])
-            r = self.client.post(
-                f"/app/installations/{install}/access_tokens",
-                headers={"Authorization": "Bearer " + signed},
-                json={"repositories": [self.repo.split("/")[1]]},
-            )
-            r.raise_for_status()
-            self.token = r.json()["token"]
-            self.refresh = now + 3000
+            self.authenticate()
         r = self.client.request(
             method,
             f"/repos/{self.repo}" + path,
@@ -82,8 +85,10 @@ class GitHub:
             "maintain",
         }
 
+    contract = "preview.yaml"
+
     def config(self, branch):
-        obj = self.get("/contents/preview.yaml", ref=branch)
+        obj = self.get("/contents/" + self.contract, ref=branch)
         if obj["type"] != "file" or obj["size"] > 65536:
             raise ValueError("Invalid trusted contract")
         return App.model_validate(yaml.safe_load(base64.b64decode(obj["content"])))

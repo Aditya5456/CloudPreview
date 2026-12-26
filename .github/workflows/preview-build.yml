@@ -120,10 +120,12 @@ jobs:
           run=int(os.environ["GITHUB_RUN_ID"])
           for role in json.loads(os.environ["CONTEXTS"]):
               destination="ghcr.io/"+os.environ["GITHUB_REPOSITORY"].lower()+"/preview-"+role
-              subprocess.run(["skopeo","copy","--digestfile","digest","oci-archive:archives/"+role+".tar",f"docker://{destination}:run-{run}"],check=True)
+              subprocess.run(["skopeo","copy","--preserve-digests","--digestfile","digest","oci-archive:archives/"+role+".tar",f"docker://{destination}:run-{run}"],check=True)
               digest=pathlib.Path("digest").read_text().strip()
               if not re.fullmatch("sha256:[0-9a-f]{64}",digest): raise ValueError("Invalid digest")
-              refs[role]=destination+"@"+digest
+              ref=destination+"@"+digest
+              subprocess.run(["skopeo","inspect","--raw","docker://"+ref],check=True,stdout=subprocess.DEVNULL)
+              refs[role]=ref
           pathlib.Path("release.json").write_text(json.dumps({"run":run,"sha":os.environ["SHA"],"images":refs}))
           PY
           skopeo logout ghcr.io

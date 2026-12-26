@@ -1,0 +1,10 @@
+# One slot for a connected PR alongside the three local examples.
+target: local
+external: disabled
+max_previews: 4
+allow_public: true
+image_pull_secret: false
+allowed_secrets: []
+total_memory: 6144
+total_cpu: 9000
+total_storage: 12288

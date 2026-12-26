@@ -68,6 +68,16 @@ flowchart LR
 * The scheduler checks capacity before dispatch and deployment. It serializes rollouts, renews a lease and stores non-secret state in Kubernetes. Cleanup reconnects to interrupted operations.
 * Browser traffic passes through a read-only FastAPI gateway. Only the local root host serves the dashboard. Cloud ingress uses HTTPS and a separate hostname for authentication.
 
+## Test a real GitHub pull request locally
+
+For a public personal repository, follow [local GitHub setup](docs/github.md#local-github-mode-for-a-public-personal-repository) and start the watcher in PowerShell.
+
+```powershell
+.\scripts\watch-github.ps1 -Repo owner/repository -Interval 30
+```
+
+Open a same-repository PR from a trusted branch. After GitHub Actions publishes the images, check the preview on the local dashboard. Close the PR without merging and keep the watcher running until the environment disappears.
+
 ## Use your own project
 
 1. Follow [the application contract](docs/applications.md) to configure a Dockerfile, a `/ready` endpoint and a trusted `preview.yaml`.
