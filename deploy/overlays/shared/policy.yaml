@@ -1,0 +1,13 @@
+target: shared
+isolation: sandbox
+external: approval
+verified_cluster_uid: ""
+runtime: gvisor
+bind_controller: true
+max_previews: 3
+total_memory: 6144
+total_cpu: 9000
+total_storage: 12288
+allow_public: false
+image_pull_secret: true
+allowed_secrets: []

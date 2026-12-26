@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "max_previews": {
+      "default": 3,
+      "maximum": 100,
+      "minimum": 1,
+      "title": "Max Previews",
+      "type": "integer"
+    },
+    "cpu": {
+      "default": 5000,
+      "maximum": 64000,
+      "minimum": 300,
+      "title": "Cpu",
+      "type": "integer"
+    },
+    "memory": {
+      "default": 4096,
+      "maximum": 131072,
+      "minimum": 256,
+      "title": "Memory",
+      "type": "integer"
+    },
+    "storage": {
+      "default": 4096,
+      "maximum": 102400,
+      "minimum": 512,
+      "title": "Storage",
+      "type": "integer"
+    },
+    "total_memory": {
+      "default": 6144,
+      "minimum": 256,
+      "title": "Total Memory",
+      "type": "integer"
+    },
+    "total_cpu": {
+      "default": 9000,
+      "minimum": 300,
+      "title": "Total Cpu",
+      "type": "integer"
+    },
+    "total_storage": {
+      "default": 12288,
+      "minimum": 512,
+      "title": "Total Storage",
+      "type": "integer"
+    },
+    "allowed_secrets": {
+      "default": [],
+      "items": {
+        "pattern": "^[a-z][a-z0-9-]{0,27}$",
+        "type": "string"
+      },
+      "title": "Allowed Secrets",
+      "type": "array"
+    },
+    "image_pull_secret": {
+      "default": false,
+      "title": "Image Pull Secret",
+      "type": "boolean"
+    },
+    "bind_controller": {
+      "default": false,
+      "title": "Bind Controller",
+      "type": "boolean"
+    },
+    "external": {
+      "default": "approval",
+      "enum": [
+        "approval",
+        "disabled"
+      ],
+      "title": "External",
+      "type": "string"
+    },
+    "isolation": {
+      "default": "sandbox",
+      "enum": [
+        "sandbox",
+        "dedicated"
+      ],
+      "title": "Isolation",
+      "type": "string"
+    },
+    "target": {
+      "default": "local",
+      "enum": [
+        "local",
+        "shared",
+        "external"
+      ],
+      "title": "Target",
+      "type": "string"
+    },
+    "runtime": {
+      "default": "gvisor",
+      "pattern": "^[a-z][a-z0-9-]{0,27}$",
+      "title": "Runtime",
+      "type": "string"
+    },
+    "verified_cluster_uid": {
+      "default": "",
+      "title": "Verified Cluster Uid",
+      "type": "string"
+    },
+    "allow_public": {
+      "default": true,
+      "title": "Allow Public",
+      "type": "boolean"
+    }
+  },
+  "title": "Policy",
+  "type": "object"
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Branchline · Local previews</title>
+<style>
+:root{color-scheme:light;--ink:#19212e;--muted:#647085;--line:#dfe3e9;--orange:#fa5d35;--mono:"Cascadia Code",Consolas,monospace}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#f5f6f8}
+.shell{width:min(1160px,91%);margin:auto}header{background:white;border-bottom:1px solid var(--line)}
+nav,.logo,.group,.stats,.metric,.toolbar,.row,.actions,.chip,.controls,.bar,.search,.state{display:flex;align-items:center;gap:10px}
+nav,.toolbar,.row,.bar{justify-content:space-between}nav{height:72px}.logo{font-weight:730;font-size:22px;letter-spacing:-.9px}.logo svg{width:36px;height:36px}
+svg{width:17px;height:17px;flex:none}.sub{color:var(--muted);font-size:13px}.mono,code{font:13px var(--mono)}
+button,a.button,input,select{font:inherit;color:inherit;border-radius:8px}button,a.button,select{cursor:pointer}
+button,a.button,select,.search{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#fff;border:1px solid #d7dce4;min-height:39px;padding:8px 14px;font-size:14px;font-weight:550;box-shadow:0 1px 2px #0b132008;text-decoration:none;border-radius:8px}
+button:hover,a.button:hover,select:hover{background:#f0f2f6;border-color:#b7bfcd}button:focus-visible,a:focus-visible,select:focus-visible,.search:focus-within{outline:3px solid #ed623c66}
+button.solid,a.solid{background:#19212e;color:#fff;border-color:#19212e}button.solid:hover,a.solid:hover{background:#323d4e}
+button.icon{padding:8px;width:39px}.chip{padding:6px 10px;font-size:13px;font-weight:550;gap:8px}.light{border-radius:50%;background:#179466;display:inline-block;width:8px;height:8px;box-shadow:0 0 0 4px #e3f7ee}.off{background:#b44623;box-shadow:0 0 0 4px #ffeae4}
+main{padding:35px 0 50px}.hero{position:relative;isolation:isolate;overflow:hidden;background:white;border:1px solid var(--line);border-radius:16px;padding:34px 38px;box-shadow:0 2px 3px #13213603}
+h1,h2,p{margin:0}h1{font-size:clamp(31px,4vw,44px);line-height:1.15;font-weight:690;letter-spacing:-.052em;margin:0 0 12px}.hero p{font-size:16px;color:var(--muted)}
+.art{position:absolute;z-index:-1;right:0;top:0;height:100%;width:45%}
+.stats{margin-top:30px;gap:28px;flex-wrap:wrap}.metric{font-size:14px;color:#58657a;gap:9px}.metric+.metric{border-left:1px solid var(--line);padding-left:28px}.metric strong{font-size:25px;color:var(--ink);letter-spacing:-.05em;line-height:1.1;font-weight:680}
+.toolbar{margin:34px 0 15px;gap:18px;flex-wrap:wrap}h2{font-weight:665;font-size:23px;letter-spacing:-.75px}.search{color:var(--muted);justify-content:flex-start;padding:8px 12px}.search input{border:0;outline:0;width:200px;font-weight:400;background:none;color:var(--ink)}
+section#rows{overflow:hidden;border-radius:13px;border:1px solid var(--line);background:white;box-shadow:0 2px 4px #38445805}
+.row{padding:22px 24px;display:grid;grid-template-columns:minmax(180px,1.45fr) minmax(124px,1fr) minmax(130px,1fr) minmax(122px,.85fr) auto;gap:14px}
+.row+.row{border-top:1px solid #e6e9ed}.head{padding-block:13px;background:#fafbfc;color:#5b6677;font-size:12px;font-weight:600}.head span:last-child{width:143px;text-align:right}
+.project{min-width:0}.project strong{font-size:15px;font-weight:640;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.project .box{display:grid;place-items:center;border-radius:10px;background:#fff0e9;color:#c64b22;width:40px;height:40px;flex:none}.project .box svg{width:22px;height:22px}
+.project>div:last-child{min-width:0}.cell{display:grid;gap:5px;font-size:14px;justify-items:start}.state{gap:7px;line-height:1.3;background:#f3f3f7;color:#555b70;border-radius:6px;padding:4px 9px;font-size:13px;font-weight:600;text-transform:capitalize}.state:before{content:"";height:7px;width:7px;border-radius:8px;background:currentColor}.ready{background:#e7f7ee;color:#13784b}.failed,.deleting{background:#ffede8;color:#b43d25}.deploying,.queued,.paused{background:#fff4db;color:#8b5808}.actions{gap:8px;justify-content:flex-end;min-width:143px}.actions a.button{min-width:96px}.inactive{opacity:.5;pointer-events:none}
+.empty{text-align:center;padding:68px 18px;color:var(--muted)}.empty strong{display:block;color:var(--ink);font-size:19px;margin-bottom:8px}.bar{margin:19px 0;color:var(--muted);font-size:13px}#toast{background:#202939;color:white;padding:11px 18px;border-radius:9px;position:fixed;bottom:18px;left:50%;transform:translateX(-50%)}#toast:empty{display:none}
+dialog{color:inherit;border:0;border-radius:15px;width:min(570px,93%);padding:24px 30px;box-shadow:0 18px 80px #18233033}dialog::backdrop{background:#1b273b66}dialog .bar{margin:0 0 24px;color:inherit}dialog p{margin:16px 0 8px}dialog code{display:block;background:#f2f4f7;border-radius:7px;padding:12px;overflow-wrap:anywhere;line-height:1.65}
+@media(max-width:990px){.art{right:-7%;opacity:.65}.row{grid-template-columns:1.4fr 1fr 1fr auto}.config{display:none}.hero{padding:28px}.row{padding-inline:18px}}
+@media(max-width:760px){nav{height:64px}.shell{width:92%}main{padding-top:20px}.hero{padding:23px}.hero p{font-size:14px}.art{display:none}.metric+.metric{padding-left:14px}.stats{gap:14px;margin-top:22px}.metric{font-size:13px;gap:6px}.metric strong{font-size:21px}.toolbar{margin-top:25px;gap:12px}.controls{width:100%;gap:7px}.search{flex:1;min-width:0;padding-inline:9px}.search input{min-width:0;width:100%}.controls select{width:111px;padding-inline:7px}.head{display:none}.row:not(.head){grid-template-columns:1fr auto;gap:14px 10px;padding:18px}.row .project{grid-column:1/2}.row .health{justify-items:end}.actions{min-width:0}.row .commit{gap:2px}.logo{font-size:19px;gap:6px}.logo svg{width:30px;height:30px}.chip{font-size:0;gap:0;padding:0 5px}#guide{padding:7px 10px;font-size:13px}.bar{flex-wrap:wrap}.box{display:none!important}}
+@media(max-width:390px){.hero{padding:18px}.metric{display:grid;gap:3px}.stats{gap:18px}.actions a.button{min-width:auto}.actions .button{padding-inline:10px}}
+</style></head>
+<body>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 6C10 4 5 4 2 5v14c3-1 8-1 10 1 2-2 7-2 10-1V5c-3-1-8-1-10 1v14"/></symbol>
+<symbol id="pr" viewBox="0 0 24 24"><circle cx="6" cy="5" r="3"/><circle cx="6" cy="19" r="3"/><circle cx="18" cy="19" r="3"/><path d="M6 8v8m12 0V9q0-4-5-4m2-3-3 3 3 3"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+<symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+<symbol id="sync" viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 16-5l2 3m0-6v6h-6m6 4a9 9 0 0 1-16 5l-2-3m0 6v-6h6"/></symbol>
+</defs></svg>
+<header><nav class="shell"><div class="logo"><svg viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="10" fill="#fb6035"/><path stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4" d="M10 25V11m0 10 5-4 5 2 6-8m-6 0h6v6"/></svg>Branchline</div>
+<div class="group"><span class="chip"><i class="light" id="light"></i><span id="health">Local cluster</span></span><button id="guide"><svg fill="none" stroke="currentColor" stroke-width="1.7"><use href="#book"/></svg>Quick start</button></div></nav></header>
+<main class="shell">
+<div class="hero"><h1>Pull request previews</h1><p>Open an isolated environment for each pull request.</p>
+<div class="stats"><div class="metric"><strong id="ready">–</strong>Ready</div><div class="metric"><strong id="pending">–</strong>Pending</div><div class="metric"><strong id="failed">–</strong>Failed</div></div>
+<svg class="art" viewBox="0 0 500 225" fill="none" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><defs>
+<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.15" fill="#d6dce4"/></pattern>
+<linearGradient id="fade"><stop stop-color="white"/><stop offset=".55" stop-color="white" stop-opacity="0"/></linearGradient>
+<g id="cube" stroke-width="1.6" stroke-linejoin="round"><path d="M0 0l60-32 60 32-60 32Z" fill="#fff"/><path d="M0 0v40l60 32V32Z" fill="#ffe1d6"/><path d="M120 0v40L60 72V32Z" fill="#ffbba5"/><path d="m12 21 12 6m-12 2 12 6" stroke-linecap="round"/></g>
+</defs><path d="M0 0h500v225H0z" fill="url(#dots)"/><path d="M0 0h500v225H0z" fill="url(#fade)"/>
+<g stroke="#a0aebe" stroke-width="1.6"><path d="m61 233 151-81 58 31 144-77 95 50M90 83l105 56 70-37 210 112M261 95 101 10M350 89 525-4" stroke-dasharray="5 4"/><path d="m101 163 96-51 70 37 141-75 100 53" stroke="#f17250" stroke-width="2.5"/></g>
+<g stroke="#354158"><use href="#cube" transform="translate(127 91) scale(.72)"/><use href="#cube" transform="translate(341 63) scale(.82)"/>
+<path d="m208 125 65-35 65 35v44l-65 35-65-35Z" fill="#ff7348" stroke-width="2"/><path d="m273 160 65-35v44l-65 35z" fill="#dc4622" stroke-width="2"/><path d="m208 125 65-35 65 35-65 35z" fill="#ffab8b" stroke-width="2"/>
+<path d="m208 101 65-35 65 35v12l-65 35-65-35z" fill="#ff7a50" stroke-width="2"/><path d="m208 101 65-35 65 35-65 35z" fill="#fff1eb" stroke-width="2"/><path d="m273 136 65-35v12l-65 35z" fill="#ffc1ab" stroke-width="2"/>
+<path d="m220 147 16 8m-16 1 16 8" stroke-width="2" stroke-linecap="round"/><circle cx="101" cy="163" r="5" fill="#ff693d"/><circle cx="465" cy="105" r="5" fill="white"/></g>
+<path d="m250 99 15 8 28-15" stroke="#f55a2f" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+<div class="toolbar"><h2>Environments</h2><div class="controls">
+<label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 6 6"/></svg><input type="search" id="query" placeholder="Search previews" aria-label="Search previews"></label>
+<select id="filter" aria-label="Filter by status"><option value="">All statuses</option><option>Ready</option><option>Pending</option><option>Failed</option></select>
+<button class="icon" id="refresh" aria-label="Refresh" title="Refresh"><svg fill="none" stroke="currentColor" stroke-width="1.8"><use href="#sync"/></svg></button>
+</div></div>
+<section id="rows" aria-label="Previews"></section><div class="bar"><span id="count"></span><span id="time" role="status">Connecting…</span></div></main>
+<dialog id="help"><div class="bar"><h2>Local quick start</h2><button id="close" aria-label="Close">Close</button></div>
+<p>In PowerShell, start from the project folder and load the local cluster settings.</p><code>. .\scripts\env.ps1</code>
+<p>Open the sample board for PR #47. If all three demo slots are full, close an unused preview first.</p><code>python -m preview open 47 --file examples/task-board/preview.yaml</code>
+<p>Deploy another commit to the same URL.</p><code>python -m preview open 47 --file examples/task-board/preview.yaml --sha abc12345</code>
+<p>Remove the preview and its data.</p><code>python -m preview close 47</code>
+<p class="sub">Local URLs work on this computer. Public sharing is opt-in.</p></dialog><div id="toast" role="status"></div>
+<script>
+const $=id=>document.getElementById(id),el=(tag,cls,text)=>{const n=document.createElement(tag);n.className=cls;n.textContent=text||'';return n};
+const icon=id=>{const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');svg.innerHTML='<use href="#'+id+'"/>';return svg};
+const group=s=>['ready','failed'].includes(s.status)?s.status:'pending';
+let data=[],timer;
+function toast(text){$('toast').textContent=text;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',2600)}
+function row(s){
+ const n=el('div','row'),project=el('div','project group'),box=el('div','box'),name=el('div','cell');
+ box.append(icon('pr'));name.append(el('strong','',s.repo),el('span','sub','Pull request #'+s.pr));project.append(box,name);
+ const status=el('div','cell health'),state=s.paused&&s.status!=='failed'?'paused':s.status;
+ status.append(el('span','state '+state,state),el('span','sub',s.access==='public'?'Public':s.access==='github'?'GitHub':s.access==='invite'?'Invite only':'Password'));
+ const commit=el('div','cell commit'),live=s.active?.sha,config=el('div','cell config');
+ commit.append(el('span','mono',(live||s.head).slice(0,9)),el('span','sub',live&&live!==s.head?'Tried '+s.head.slice(0,8):s.shape));
+ config.append(el('span','',s.strategy==='blue-green'?'Blue-green':'In-place'),el('span','sub',(s.active?.postgres||s.postgres)?(s.data||'fresh')+' data':'Stateless'));
+ const actions=el('div','actions'),copy=el('button','icon'),open=el('a','button solid','Open');
+ const url=location.protocol+'//'+s.key+'.localhost:'+location.port+'/';copy.title='Copy URL';copy.setAttribute('aria-label','Copy URL for PR '+s.pr);
+ copy.append(icon('copy'));copy.onclick=async()=>{try{await navigator.clipboard.writeText(url);toast('Preview URL copied')}catch{prompt('Copy this URL',url)}};
+ open.append(icon('open'));open.target='_blank';open.rel='noopener noreferrer';open.setAttribute('aria-label','Open PR '+s.pr);
+ if(live&&!s.paused)open.href=url;else{open.classList.add('inactive');open.setAttribute('aria-disabled','true');copy.disabled=true}
+ actions.append(copy,open);n.append(project,status,commit,config,actions);
+ if(s.error){const error=el('div','sub','Last deployment failed · '+s.error);error.style.gridColumn='1 / -1';n.append(error)}
+ return n
+}
+function render(){
+ const q=$('query').value.toLowerCase().trim(),f=$('filter').value.toLowerCase();
+ for(const k of ['ready','pending','failed'])$(k).textContent=data.filter(s=>group(s)===k).length;
+ const matches=data.filter(s=>(!f||group(s)===f)&&[s.repo,'#'+s.pr,s.head,s.active?.sha].join(' ').toLowerCase().includes(q));
+ const head=el('div','row head');for(const t of ['Repository','Status','Commit','Deployment','Preview'])head.append(el('span',t==='Deployment'?'config':'',t));
+ $('rows').replaceChildren(head,...matches.map(row));
+ if(!matches.length){const e=el('div','empty');e.append(el('strong','',data.length?'No matching previews':'No previews yet'),el('span','',data.length?'Try a different search or status.':'Use Quick start to deploy a sample pull request.'));$('rows').append(e)}
+ $('count').textContent=matches.length+' of '+data.length+' environments'
+}
+async function refresh(){
+ try{const r=await fetch('/_platform/previews');if(!r.ok)throw Error();const next=await r.json();next.sort((a,b)=>a.pr-b.pr);
+ if(!$('rows').children.length||JSON.stringify(next)!==JSON.stringify(data)){data=next;render()}
+ $('light').classList.remove('off');$('health').textContent='Local cluster';$('time').textContent='Updated '+new Date().toLocaleTimeString()}
+ catch{$('time').textContent='Refresh failed. Showing last known state.';$('light').classList.add('off');$('health').textContent='Disconnected'}
+}
+$('query').oninput=render;$('filter').onchange=render;$('refresh').onclick=refresh;$('guide').onclick=()=>$('help').showModal();$('close').onclick=()=>$('help').close();
+refresh();setInterval(refresh,10000)
+</script></body></html>

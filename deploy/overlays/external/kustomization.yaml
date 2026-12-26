@@ -1,0 +1,31 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../cloud
+configMapGenerator:
+  - name: preview-policy
+    namespace: preview-system
+    files: [policy.yaml]
+images:
+  - name: preview/platform
+    newName: ghcr.io/replace-me/preview-platform
+    newTag: configure-before-use
+patches:
+  - target: {kind: Deployment, name: preview-gateway}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: external.example.invalid
+  - target: {kind: Deployment, name: preview-controller}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/0/value
+        value: https://{key}.external.example.invalid
+  - target: {kind: Ingress, name: previews}
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: "*.external.example.invalid"
+      - op: replace
+        path: /spec/rules/0/host
+        value: "*.external.example.invalid"

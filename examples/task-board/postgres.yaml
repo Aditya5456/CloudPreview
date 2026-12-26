@@ -1,0 +1,11 @@
+version: 1
+name: task-board
+access: public
+postgres: true
+writer_barrier: true
+migration: [python, app.py, migrate]
+services:
+  web:
+    context: examples/task-board
+    port: 8081
+    connects: [db]

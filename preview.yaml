@@ -1,0 +1,21 @@
+version: 1
+name: task-board
+access: github
+strategy: blue-green
+data: fresh
+postgres: true
+redis: true
+writer_barrier: true
+migration: [python, app.py, migrate]
+services:
+  web:
+    context: examples/task-board
+    port: 8080
+  api:
+    context: examples/task-board
+    port: 8000
+    connects: [db, cache]
+  worker:
+    context: examples/task-board
+    command: [python, app.py, worker]
+    connects: [cache]

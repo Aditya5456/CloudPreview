@@ -1,0 +1,10 @@
+version: 1
+name: hello
+access: public
+services:
+  web:
+    context: examples/hello
+    port: 8080
+    ready: /ready
+    memory: 96
+    cpu: 150

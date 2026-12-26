@@ -1,0 +1,9 @@
+max_previews: 3
+target: local
+isolation: sandbox
+external: approval
+allow_public: true
+total_memory: 6144
+total_cpu: 9000
+total_storage: 12288
+allowed_secrets: []

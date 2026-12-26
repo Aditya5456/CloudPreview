@@ -1,0 +1,48 @@
+# Connect a GitHub repository
+
+Local replay is independent of GitHub. For a connected installation, use a test repository, approved runner usage and a protected default branch. Review GitHub Actions minutes, storage and package allowances before enabling the watcher. No credentials are included.
+
+## Establish trust
+
+1. Copy [preview-build.yml](../.github/workflows/preview-build.yml) and a reviewed [preview.yaml](../preview.yaml) to the target repository's default branch. The sample expects `examples/task-board` in the PR tree. Protect the workflow, policy and deployment files with required review. Restrict who can push workflow changes and dispatch jobs. Keep untrusted code off persistent self-hosted runners.
+2. Create a [GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app). Install it only on the enrolled repository. Grant metadata, contents and pull requests read access, plus Actions and commit statuses read/write. Webhooks can stay disabled. Store the private signing key outside the repository.
+3. Set the repository Actions variable `PREVIEW_BOT_ID` to the numeric **bot user ID** of that App. This differs from the App ID and installation ID. The build job checks the actor, the default branch and the first run attempt. The publisher uses its own job-scoped GitHub token with package write permission.
+4. Set up [reviewer access](access.md). Configure a dedicated test-domain HTTPS origin for remote reviewers. The watcher posts an HTTPS target only when an active revision exists. A local URL would point at the reviewer's own computer.
+5. Allow the workflow to publish packages under `ghcr.io/owner/repo/preview-<role>`. Use public test packages or provide a separate read-only pull credential. With private GHCR images set `image_pull_secret: true` and supply `PREVIEW_REGISTRY_CONFIG` as a Docker config JSON document with a scoped GHCR `auths` entry. Use a short-lived credential when available. Exclude personal Docker settings and credential helpers. Kubernetes passes the resulting Secret to the kubelet via `imagePullSecrets`.
+
+## Run the outbound controller
+
+Supply the following settings through a secret manager or private process environment. The cloud deployment reads them from the `preview-controller-config` Secret. The local process also needs the path to the signing key.
+
+| Setting | Value |
+| --- | --- |
+| `PREVIEW_APP_ID` | GitHub App ID |
+| `PREVIEW_INSTALLATION_ID` | Installation on the repository owner |
+| `PREVIEW_APP_KEY_FILE` | Full path to the App's private PEM key. The cloud container mounts `/signing/key.pem`. |
+| `PREVIEW_REPOSITORY` | `owner/repo` for the cloud container. The CLI takes `--repo`. |
+| `PREVIEW_ORIGIN` | For example `https://{key}.preview.example.org`, with the literal placeholder. Omit for local replay. |
+| `PREVIEW_REGISTRY_CONFIG` | Required when `image_pull_secret` is enabled |
+| `PREVIEW_PACKAGE_CLEANUP_TOKEN` | Optional separate registry cleanup credential. Enable only for dedicated test packages. |
+
+After loading the environment and the local cluster, start one watcher per enrolled repository.
+
+```powershell
+. .\scripts\env.ps1
+python -m preview watch --repo owner/repo --interval 60
+```
+
+Keep the process running. `--once` performs one reconciliation pass. The poller follows the open PR list and individually fetches tracked PRs, including PRs that disappear from the list. A missing page, timeout, 404 or authorization failure does not authorize deletion. A confirmed closed PR includes merged PRs. An outage can delay removal until successful reconciliation. Inspect warnings if a PR stays pending.
+
+## What a push does
+
+1. Fetch the current head SHA, base repository ID, head repository ID and contributor. Internal automation requires same-repository code and verified write permission for the human PR author and GitHub-linked commit author and committer. Git commit metadata cannot establish the identity of the last network pusher. Restrict branch writes to trusted people. Treat unexpected or bot authors as external.
+2. Outside commits require `external: approval` and a current approving review from another human with write permission for that exact SHA. `external: disabled` excludes them. New commits invalidate the approval. External deployments also require [verified isolation](cloud.md). They stay blocked on the local target.
+3. The controller checks the trusted contract and available capacity. It calls [workflow dispatch](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event) on the default branch using API version `2026-03-10` and stores the returned run ID. A server that cannot return the run ID is incompatible.
+4. The first hosted job checks out the exact commit without persisted credentials, builds inside BuildKit and exports OCI archives. Each archive is limited to 512 MiB. A separate hosted job checks the archive set and checksums, revalidates the head and caller's authorization, then uses Skopeo to publish without starting the PR images. The controller reads only the tiny release receipt from the expected successful run. It verifies the commit, roles, registry paths and immutable digests.
+5. A final head and authorization check gates promotion. The `preview/environment` commit status shows the attempted and serving SHAs. Push a new commit after a build or deployment failure. A reviewer waiting on a failed blue-green rollout can still use the previous revision.
+
+GitHub Actions artifacts have one-day retention. Without the optional package cleanup credential, GHCR versions follow the operator's registry retention policy. With it, successful replacement or closure checks the [package version](https://docs.github.com/en/rest/packages/packages) against the verified receipt and removes only an exclusively tagged `run-<id>` digest. A user-owned repository requires a token belonging to its owner. Use read and delete package permissions confined to test packages. Shared tags, incomplete publications and unverified digests require separate inventory review. Never give the image build job these credentials.
+
+## Connected acceptance test
+
+Use a disposable PR and check that one build starts, the status names the head SHA and the active pod image includes `@sha256:`. Push twice quickly, then close while a build runs. Confirm no stale result can promote. Repeat with an approved fork on an attested target, change its SHA and verify a second review is required. On merge, wait for the watcher to observe the closed PR and verify the gateway returns 404, the namespace and volumes disappear and the package retention rules apply.

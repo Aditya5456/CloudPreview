@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: preview-controller
+  namespace: preview-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: preview-controller}
+  template:
+    metadata:
+      labels: {app: preview-controller}
+    spec:
+      serviceAccountName: preview-controller
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: controller
+          image: preview/platform:dev
+          command: [python, -m, preview]
+          args: [--policy, /settings/policy.yaml, watch, --repo, "$(PREVIEW_REPOSITORY)"]
+          env:
+            - {name: PREVIEW_ORIGIN, value: "https://{key}.preview.example.invalid"}
+            - {name: PREVIEW_APP_KEY_FILE, value: /signing/key.pem}
+          envFrom:
+            - secretRef: {name: preview-controller-config}
+          volumeMounts:
+            - {name: settings, mountPath: /settings, readOnly: true}
+            - {name: signing, mountPath: /signing, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 384Mi}
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - name: settings
+          configMap: {name: preview-policy}
+        - name: signing
+          secret: {secretName: preview-github-signing, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}

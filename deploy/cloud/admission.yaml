@@ -1,0 +1,72 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: preview-controller-boundaries}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [namespaces, configmaps]
+        operations: [CREATE, UPDATE, DELETE]
+  matchConditions:
+    - name: controller-only
+      expression: "request.userInfo.username == 'system:serviceaccount:preview-system:preview-controller'"
+  variables:
+    - name: target
+      expression: "request.operation == 'DELETE' ? oldObject : object"
+  validations:
+    - expression: >-
+        request.resource.resource != 'namespaces' ||
+        (variables.target.metadata.name.matches('^preview-r[1-9][0-9]{0,18}-pr[1-9][0-9]{0,9}$') &&
+        variables.target.metadata.labels['app.kubernetes.io/managed-by'] == 'preview-controller' &&
+        variables.target.metadata.labels['pod-security.kubernetes.io/enforce'] == 'restricted' &&
+        variables.target.metadata.labels['preview-id'] == variables.target.metadata.name &&
+        variables.target.metadata.labels['preview-owner'].matches('^[0-9a-f]{24}$'))
+      message: Only managed preview namespaces are allowed
+    - expression: >-
+        request.resource.resource != 'configmaps' ||
+        (request.namespace == 'preview-system' &&
+        variables.target.metadata.name.matches('^((build-)?preview-r[0-9]+-pr[0-9]+|watch-r[0-9]+-pr[0-9]+|preview-scheduler)$') &&
+        variables.target.metadata.labels['app.kubernetes.io/managed-by'] == 'preview-controller')
+      message: Controller may only modify its own state
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: preview-controller-boundaries}
+spec:
+  policyName: preview-controller-boundaries
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: {name: preview-controller-binding}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [rbac.authorization.k8s.io]
+        apiVersions: [v1]
+        resources: [rolebindings]
+        operations: [CREATE]
+  matchConditions:
+    - name: controller-only
+      expression: "request.userInfo.username == 'system:serviceaccount:preview-system:preview-controller'"
+  validations:
+    - expression: >-
+        request.resource.resource != 'rolebindings' ||
+        (request.namespace.matches('^preview-r[0-9]+-pr[0-9]+$') &&
+        namespaceObject.metadata.labels['app.kubernetes.io/managed-by'] == 'preview-controller' &&
+        namespaceObject.metadata.labels['preview-id'] == request.namespace &&
+        object.metadata.name == 'preview-workloads' &&
+        object.roleRef.kind == 'ClusterRole' && object.roleRef.name == 'preview-workloads' &&
+        size(object.subjects) == 1 && object.subjects[0].kind == 'ServiceAccount' &&
+        object.subjects[0].name == 'preview-controller' && object.subjects[0].namespace == 'preview-system')
+      message: Role binding must grant only preview workload permissions
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: {name: preview-controller-binding}
+spec:
+  policyName: preview-controller-binding
+  validationActions: [Deny]

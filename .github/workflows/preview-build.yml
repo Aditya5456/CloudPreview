@@ -1,0 +1,135 @@
+name: Build approved preview
+run-name: Preview PR ${{ inputs.number }} at ${{ inputs.commit }}
+on:
+  workflow_dispatch:
+    inputs:
+      number: {type: string, required: true}
+      commit: {type: string, required: true}
+      contexts: {type: string, required: true}
+      approver: {type: string, required: true}
+permissions: {}
+concurrency:
+  group: preview-build-${{ inputs.number }}
+  cancel-in-progress: true
+env:
+  PR: ${{ inputs.number }}
+  SHA: ${{ inputs.commit }}
+  CONTEXTS: ${{ inputs.contexts }}
+  REVIEWER: ${{ inputs.approver }}
+jobs:
+  build:
+    if: github.actor_id == vars.PREVIEW_BOT_ID && github.ref_name == github.event.repository.default_branch && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions: {contents: read, pull-requests: read}
+    steps:
+      - name: Verify PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -e --arg sha "$SHA" '.state == "open" and .head.sha == $sha'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.commit }}
+          path: source
+          persist-credentials: false
+          submodules: false
+      - name: Export OCI archives on a disposable runner
+        run: |
+          test "$(git -C source rev-parse HEAD)" = "$SHA"
+          docker buildx create --driver docker-container --use
+          mkdir archives
+          python -I - <<'PY'
+          import json, os, pathlib, re, subprocess
+          root = pathlib.Path("source").resolve()
+          contexts = json.loads(os.environ["CONTEXTS"])
+          if not 1 <= len(contexts) <= 8: raise ValueError("Invalid service count")
+          for role, context in contexts.items():
+              if not re.fullmatch("[a-z][a-z0-9-]{0,27}",role): raise ValueError("Invalid service")
+              path = (root / context).resolve(strict=True)
+              path.relative_to(root)
+              (path / "Dockerfile").resolve(strict=True).relative_to(path)
+              subprocess.run(["docker","buildx","build","--provenance=false","--sbom=false",
+                  "--output",f"type=oci,dest=archives/{role}.tar",str(path)],check=True)
+              if pathlib.Path(f"archives/{role}.tar").stat().st_size > 536870912:
+                  raise ValueError("Archive exceeds preview budget")
+          PY
+          cd archives
+          sha256sum *.tar > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: images-${{ github.run_id }}-${{ inputs.commit }}
+          path: archives/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {actions: read, packages: write, pull-requests: read, contents: read}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: images-${{ github.run_id }}-${{ inputs.commit }}
+          path: archives
+      - name: Verify immutable input and current authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd archives
+          sha256sum --check --strict SHA256SUMS
+          python -I - <<'PY'
+          import json, os, subprocess, pathlib, re
+          env=os.environ
+          repo=env["GITHUB_REPOSITORY"]
+          number=int(env["PR"])
+          def gh(path):
+              return json.loads(subprocess.check_output(["gh","api",f"repos/{repo}/{path}"]))
+          def trusted(user):
+              return user and user["type"]=="User" and gh("collaborators/"+user["login"]+"/permission")["permission"] in ("admin","write","maintain")
+          pr=gh(f"pulls/{number}")
+          if pr["state"]!="open" or pr["head"]["sha"]!=env["SHA"]: raise ValueError("Stale head")
+          if env["REVIEWER"]=="internal":
+              commit=gh("commits/"+env["SHA"])
+              if pr["head"]["repo"]["id"]!=pr["base"]["repo"]["id"] or not all(trusted(u) for u in [pr["user"],commit["author"],commit["committer"]]):
+                  raise ValueError("Internal trust changed")
+          else:
+              reviews=json.loads(subprocess.check_output(["gh","api","--paginate","--slurp",f"repos/{repo}/pulls/{number}/reviews"]))
+              latest=[r for page in reviews for r in page if r.get("user") and r["user"]["login"]==env["REVIEWER"] and r["state"] in ["APPROVED","CHANGES_REQUESTED","DISMISSED"]][-1]
+              if latest["state"]!="APPROVED" or latest["commit_id"]!=env["SHA"] or latest["user"]["id"]==pr["user"]["id"] or not trusted(latest["user"]):
+                  raise ValueError("Approval changed")
+          roles=json.loads(env["CONTEXTS"])
+          if set(os.listdir())!={"SHA256SUMS",*(r+".tar" for r in roles)}: raise ValueError("Unexpected inputs")
+          for role in roles:
+              path=pathlib.Path(role+".tar")
+              if not re.fullmatch("[a-z][a-z0-9-]{0,27}",role) or path.is_symlink() or not 0<path.stat().st_size<=536870912:
+                  raise ValueError("Invalid archive")
+          PY
+      - name: Publish without running the images
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          command -v skopeo || (sudo apt-get update -qq && sudo apt-get install -y skopeo)
+          echo "$REGISTRY_TOKEN" | skopeo login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          unset REGISTRY_TOKEN
+          python -I - <<'PY'
+          import os, json, pathlib, subprocess, re
+          refs={}
+          run=int(os.environ["GITHUB_RUN_ID"])
+          for role in json.loads(os.environ["CONTEXTS"]):
+              destination="ghcr.io/"+os.environ["GITHUB_REPOSITORY"].lower()+"/preview-"+role
+              subprocess.run(["skopeo","copy","--digestfile","digest","oci-archive:archives/"+role+".tar",f"docker://{destination}:run-{run}"],check=True)
+              digest=pathlib.Path("digest").read_text().strip()
+              if not re.fullmatch("sha256:[0-9a-f]{64}",digest): raise ValueError("Invalid digest")
+              refs[role]=destination+"@"+digest
+          pathlib.Path("release.json").write_text(json.dumps({"run":run,"sha":os.environ["SHA"],"images":refs}))
+          PY
+          skopeo logout ghcr.io
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ github.run_id }}
+          path: release.json
+          if-no-files-found: error
+          retention-days: 1

@@ -1,0 +1,8 @@
+fastapi==0.168.4
+uvicorn==0.58.0
+httpx==0.29.0
+pydantic==2.14.4
+PyYAML==6.0.5
+kubernetes==37.0.3
+PyJWT[crypto]==2.15.1
+argon2-cffi==25.1.0

@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Service": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "default": ".",
+          "title": "Context",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "maximum": 65535,
+              "minimum": 1024,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port"
+        },
+        "ready": {
+          "default": "/ready",
+          "pattern": "^/[a-zA-Z0-9_/-]*$",
+          "title": "Ready",
+          "type": "string"
+        },
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Command",
+          "type": "array"
+        },
+        "cpu": {
+          "default": 300,
+          "maximum": 2000,
+          "minimum": 25,
+          "title": "Cpu",
+          "type": "integer"
+        },
+        "memory": {
+          "default": 192,
+          "maximum": 2048,
+          "minimum": 32,
+          "title": "Memory",
+          "type": "integer"
+        },
+        "env": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Z][A-Z_0-9]{0,63}$": {
+              "type": "string"
+            }
+          },
+          "title": "Env",
+          "type": "object"
+        },
+        "secrets": {
+          "default": {},
+          "patternProperties": {
+            "^[A-Z][A-Z_0-9]{0,63}$": {
+              "pattern": "^[a-z][a-z0-9-]{0,27}$",
+              "type": "string"
+            }
+          },
+          "title": "Secrets",
+          "type": "object"
+        },
+        "connects": {
+          "default": [],
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]{0,27}$",
+            "type": "string"
+          },
+          "title": "Connects",
+          "type": "array"
+        }
+      },
+      "title": "Service",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "name": {
+      "pattern": "^[a-z][a-z0-9-]{0,27}$",
+      "title": "Name",
+      "type": "string"
+    },
+    "services": {
+      "maxProperties": 8,
+      "minProperties": 1,
+      "patternProperties": {
+        "^[a-z][a-z0-9-]{0,27}$": {
+          "$ref": "#/$defs/Service"
+        }
+      },
+      "title": "Services",
+      "type": "object"
+    },
+    "postgres": {
+      "default": false,
+      "title": "Postgres",
+      "type": "boolean"
+    },
+    "redis": {
+      "default": false,
+      "title": "Redis",
+      "type": "boolean"
+    },
+    "migration": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Migration",
+      "type": "array"
+    },
+    "writer_barrier": {
+      "default": false,
+      "title": "Writer Barrier",
+      "type": "boolean"
+    },
+    "strategy": {
+      "default": "blue-green",
+      "enum": [
+        "blue-green",
+        "in-place"
+      ],
+      "title": "Strategy",
+      "type": "string"
+    },
+    "data": {
+      "default": "fresh",
+      "enum": [
+        "fresh",
+        "snapshot",
+        "preserve"
+      ],
+      "title": "Data",
+      "type": "string"
+    },
+    "access": {
+      "default": "github",
+      "enum": [
+        "github",
+        "public",
+        "password",
+        "invite"
+      ],
+      "title": "Access",
+      "type": "string"
+    },
+    "timeout": {
+      "default": 90,
+      "maximum": 420,
+      "minimum": 5,
+      "title": "Timeout",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "services"
+  ],
+  "title": "App",
+  "type": "object"
+}

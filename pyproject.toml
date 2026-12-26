@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pr-preview-platform"
+version = "0.1.0"
+description = "Isolated Kubernetes previews for GitHub pull requests"
+requires-python = ">=3.12"
+dynamic = ["dependencies"]
+
+[project.scripts]
+preview = "preview.cli:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.package-data]
+preview = ["static/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 105
+target-version = "py312"
