@@ -1,0 +1,94 @@
+name: Verify public preview
+run-name: Check PR ${{ inputs.number }} from outside the cluster (${{ inputs.phase }})
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        type: string
+        required: true
+      phase:
+        description: Expected preview state
+        type: choice
+        options: [open, closed]
+        default: open
+        required: true
+permissions:
+  pull-requests: read
+  statuses: read
+jobs:
+  verify:
+    if: github.actor_id == vars.PREVIEW_BOT_ID && github.ref_name == github.event.repository.default_branch && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify the owner comment, commit status and public HTTPS response
+        env:
+          PR: ${{ inputs.number }}
+          PHASE: ${{ inputs.phase }}
+          OWNER: ${{ vars.PREVIEW_BOT_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -I - <<'PY'
+          import http.client, json, os, re, socket, subprocess, time
+
+          repo, number = os.environ["GITHUB_REPOSITORY"], os.environ["PR"]
+          owner, phase = int(os.environ["OWNER"]), os.environ["PHASE"]
+          if not re.fullmatch("[1-9][0-9]{0,9}", number) or phase not in {"open", "closed"}:
+              raise ValueError("Invalid test inputs")
+
+          def api(path, pages=False):
+              cmd = ["gh", "api", f"repos/{repo}/{path}"]
+              if pages:
+                  cmd.extend(["--paginate", "--slurp"])
+              result = json.loads(subprocess.check_output(cmd))
+              return [row for page in result for row in page] if pages else result
+
+          pr = api("pulls/" + number)
+          assert pr["state"] == phase and pr["base"]["repo"]["id"] == pr["head"]["repo"]["id"]
+          sha = pr["head"]["sha"]
+          assert re.fullmatch("[a-f0-9]{40}", sha)
+          marker = f"<!-- branchline:preview:{number} -->\n"
+          comments = [c["body"] for c in api(f"issues/{number}/comments", True)
+                      if c["user"]["id"] == owner and (c["body"] or "").startswith(marker)]
+          assert len(comments) == 1, "Expected exactly one owner preview comment"
+          statuses = [s for s in api(f"commits/{sha}/statuses", True)
+                      if s["context"] == "preview/environment" and s["creator"]["id"] == owner]
+          assert statuses and statuses[0]["state"] == "success"
+          url = next(s["target_url"] for s in statuses if s["state"] == "success" and s["target_url"])
+          match = re.fullmatch(r"https://([a-z0-9-]{1,63}\.trycloudflare\.com)/", url)
+          assert match, "Expected a Cloudflare Quick Tunnel URL"
+          if phase == "open":
+              assert statuses[0]["target_url"] == url and f"[Open preview]({url})" in comments[0]
+              assert sha[:8] in comments[0]
+          else:
+              assert not statuses[0]["target_url"] and "Preview removed" in comments[0]
+              assert "trycloudflare.com" not in comments[0]
+          print(f"Verified one owner comment and status for PR #{number} at {sha[:8]}")
+          # No checkout, no redirects, and no credential or cookie sent to the preview.
+          del os.environ["GH_TOKEN"]
+          for attempt in range(6):
+              conn = http.client.HTTPSConnection(match[1], timeout=8)
+              try:
+                  conn.request("GET", "/", headers={"Cache-Control": "no-cache"})
+                  response = conn.getresponse()
+                  revision = response.getheader("X-Preview-Commit")
+                  assert response.getheader("CF-Ray"), "Missing Cloudflare response header"
+                  print(f"Cloudflare returned HTTP {response.status} for {phase} PR")
+                  if phase == "open" and response.status == 200 and revision == sha:
+                      assert response.read(1), "Empty preview"
+                      print("Public preview served the exact pull request commit")
+                      break
+                  if phase == "closed" and response.status in {404, 410, 502, 503, 530} and not revision:
+                      print("The previous public link no longer serves the application")
+                      break
+              except socket.gaierror as exc:
+                  if phase == "closed" and exc.errno == socket.EAI_NONAME:
+                      print("The previous public hostname no longer resolves")
+                      break
+              finally:
+                  conn.close()
+              time.sleep(5)
+          else:
+              raise RuntimeError("Public preview did not reach the expected state")
+          PY

@@ -109,6 +109,25 @@ class LocalGitHub(GitHub):
                 "Local GitHub mode requires a public repository owned by the signed-in user"
             )
 
+        self.owner_id = who["id"]
+
+    def preview_comment(self, number, message, *, create=False):
+        """Maintain one marker owned by the authenticated user on this PR, including after restart."""
+        marker = f"<!-- branchline:preview:{int(number)} -->"
+        path = f"/issues/{int(number)}/comments"
+        body = marker + "\n" + message
+        for comment in self.pages(path):
+            if (comment.get("user") or {}).get("id") != self.owner_id:
+                continue
+            old = comment.get("body") or ""
+            if not old.startswith(marker + "\n"):
+                continue
+            if old != body:
+                self.request(f"/issues/comments/{int(comment['id'])}", "PATCH", json={"body": body})
+            return
+        if create:
+            self.request(path, "POST", json={"body": body})
+
     def dispatch(self, *args):
         self.check_owner()
         return super().dispatch(*args)

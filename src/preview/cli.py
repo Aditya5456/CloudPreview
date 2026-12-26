@@ -42,6 +42,11 @@ def main():
         default="preview.yaml",
         help="Trusted contract on the default branch in local GitHub mode",
     )
+    a.add_argument(
+        "--cloudflare",
+        action="store_true",
+        help="Share eligible local GitHub previews through temporary public HTTPS links",
+    )
     a = actions.add_parser("validate")
     a.add_argument("--file", default="preview.yaml")
     args = parser.parse_args()
@@ -64,7 +69,7 @@ def main():
     if args.cmd == "watch":
         from .watcher import watch
 
-        watch(c, args.repo, args.interval, args.once, args.local_github, args.app_file)
+        watch(c, args.repo, args.interval, args.once, args.local_github, args.app_file, args.cloudflare)
     if args.cmd == "open":
         spec = load(args.file)
         images = {r: "preview/" + spec.name + ":dev" for r in spec.services}

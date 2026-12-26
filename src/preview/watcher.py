@@ -14,6 +14,7 @@ from .local_github import LocalGitHub
 from .lock import schedule
 from .retention import cleanup, retired
 from .settings import App, admission, demand
+from .share import PublicPreviews, available, executable
 
 log = logging.getLogger("preview")
 
@@ -23,7 +24,8 @@ class Superseded(RuntimeError):
 
 
 class Watcher:
-    def __init__(self, c, gh):
+    def __init__(self, c, gh, sharing=None):
+        self.sharing = sharing
         self.c, self.k, self.gh = c, c.k, gh
         self.policy = c.policy
         metadata = gh.get("")
@@ -62,7 +64,45 @@ class Watcher:
                 {"metadata": {"resourceVersion": live["metadata"]["resourceVersion"]}, "data": data},
             )
 
-    def status(self, key, b, state, detail):
+    def withdraw(self, key, b, message):
+        if self.sharing:
+            self.sharing.stop(key)
+        if b.get("shared") and isinstance(self.gh, LocalGitHub):
+            self.gh.preview_comment(
+                b["pr"], f"### CloudPreview · {message}\n\nThe public link has expired."
+            )
+            b.pop("shared")
+            b.pop("published", None)
+            self.save(key, b)
+
+    def publish(self, key, b, record, confirm):
+        url = self.sharing.sync(self.k, record)
+        if not url:
+            if b.get("published"):
+                self.gh.preview_comment(
+                    b["pr"], "### CloudPreview · Reconnecting\n\nThe link is unavailable."
+                )
+                b.pop("published")
+                self.save(key, b)
+            return self.status(key, b, "pending", "Checking public preview")
+        if b.get("published") != url:
+            confirm()
+            if not b.get("shared"):
+                # A lost POST response must not leave an untracked link or a duplicate comment.
+                b["shared"] = True
+                self.save(key, b)
+            message = (
+                f"### CloudPreview · Ready\n\n[Open preview]({url}/)\n\n"
+                f"Serving commit `{b['sha'][:8]}` · [Build](https://github.com/{self.repo}/actions/runs/{b['run']})\n\n"
+                "Anyone with this link can use the test app. Use sample data only. "
+                "The link expires when this pull request closes or the watcher stops."
+            )
+            self.gh.preview_comment(b["pr"], message, create=True)
+            b["published"] = url
+            self.save(key, b)
+        self.status(key, b, "success", "Ready", public_url=url)
+
+    def status(self, key, b, state, detail, public_url=None):
         s = self.k.read_state(key)
         active = (s or {}).get("active")
         text = f"{detail} · attempted {b['sha'][:8]} · serving " + (
@@ -70,7 +110,9 @@ class Watcher:
         )
         payload = {"context": "preview/environment", "description": text[:140], "state": state}
         url = os.getenv("PREVIEW_ORIGIN", "").format(key=key)
-        if active and url.startswith("https://"):
+        if active and public_url:
+            payload["target_url"] = public_url + "/"
+        elif active and url.startswith("https://"):
             payload["target_url"] = url
         elif isinstance(self.gh, LocalGitHub) and state == "success" and active:
             payload["description"] = (text + f" · http://{key}.localhost:8080/")[:140]
@@ -112,6 +154,8 @@ class Watcher:
         if existing and existing.get("source") != "github":
             raise RuntimeError("Local replay owns this name")
         if pr["state"] == "closed":
+            if self.sharing:
+                self.sharing.stop(key)
             if existing:
                 self.c.remove(self.repo_id, number)
             if b:
@@ -119,12 +163,15 @@ class Watcher:
                 if isinstance(self.gh, LocalGitHub):
                     self.gh.discard(b)
                 self.status(key, b, "success", "Preview removed")
+                self.withdraw(key, b, "Preview removed")
                 cleanup(self.gh, retired(b), [])
                 meta = self.k.get("configmaps", SYSTEM, "build-" + key)["metadata"]
                 self.k.delete("configmaps", SYSTEM, "build-" + key, meta["uid"])
             return
         sha = pr["head"]["sha"]
         external, approver, eligible = authorize(self.gh, self.repo_id, pr, self.policy)
+        if not eligible or external or not self.sharing:
+            self.withdraw(key, b, "Sharing disabled")
         if (self.policy.target == "external" and not external) or (
             self.policy.target == "shared" and external and self.policy.isolation == "dedicated"
         ):
@@ -141,6 +188,7 @@ class Watcher:
         if b.get("sha") != sha or b.get("approver") != approver or b.get("external") != external:
             self.cancel(b)
             b = {
+                "shared": b.get("shared", False),
                 "imported": b.get("imported", []),
                 "artifacts": b.get("artifacts", []),
                 "retired": retired(b),
@@ -224,7 +272,15 @@ class Watcher:
                 self.status(key, b, "failure", b["failed"])
             raise
         ready = result["status"] == "ready"
-        self.status(key, b, "success" if ready else "pending", "Ready" if ready else "Queued")
+        if ready and self.sharing and available(result, result["owner"], result["access"], True):
+            try:
+                self.publish(key, b, result, confirm)
+            except Superseded:
+                return self.reconcile(number)
+        else:
+            if ready and self.sharing:
+                self.withdraw(key, b, "Sharing disabled")
+            self.status(key, b, "success" if ready else "pending", "Ready" if ready else "Queued")
         if ready and b.get("retired"):
             cleanup(self.gh, b["retired"], b["images"].values())
             b["retired"] = []
@@ -250,23 +306,43 @@ class Watcher:
                 log.warning("PR %d will be reconciled again (%s)", n, type(exc).__name__)
 
 
-def watch(controller, repo, interval, once=False, local_github=False, app_file="preview.yaml"):
+def watch(
+    controller, repo, interval, once=False, local_github=False, app_file="preview.yaml", cloudflare=False
+):
+    if cloudflare:
+        if not local_github or once:
+            raise ValueError("Cloudflare requires a continuous --local-github watcher")
+        executable()
     if local_github:
         gh = LocalGitHub(repo, controller, app_file)
     elif app_file != "preview.yaml":
         raise ValueError("Alternative contracts require --local-github")
     else:
         gh = GitHub(repo)
+    sharing = PublicPreviews(interval) if cloudflare else None
     watcher = None
-    while True:
-        try:
-            controller.resume()
-            watcher = watcher or Watcher(controller, gh)
-            watcher.tick()
-        except Exception as exc:
-            log.warning("Sync interrupted (%s). Retaining last known state.", type(exc).__name__)
+    try:
+        while True:
+            try:
+                controller.resume()
+                watcher = watcher or Watcher(controller, gh, sharing)
+                watcher.tick()
+            except Exception as exc:
+                log.warning("Sync interrupted (%s). Retaining last known state.", type(exc).__name__)
+                if once:
+                    raise
             if once:
-                raise
-        if once:
-            return
-        time.sleep(max(20, interval))
+                return
+            time.sleep(max(20, interval))
+    finally:
+        if sharing:
+            keys = list(sharing.tunnels)
+            sharing.close()
+            for key in keys:
+                try:
+                    b = watcher.read(key)
+                    if b.get("shared"):
+                        watcher.withdraw(key, b, "Watcher stopped")
+                        watcher.status(key, b, "pending", "Watcher stopped")
+                except Exception as exc:  # noqa: BLE001 - each comment update is independent
+                    log.warning("Unable to update stopped preview %s (%s)", key, type(exc).__name__)
